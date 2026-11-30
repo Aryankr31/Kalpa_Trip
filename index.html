@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Himachal Pradesh 5-Day Expedition — 3D Terrain & Route Map</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-obsidian: #070b12;
+      --panel-bg: rgba(11, 17, 29, 0.82);
+      --panel-border: rgba(148, 163, 184, 0.16);
+      --accent-amber: #f59e0b;
+      --accent-cyan: #38bdf8;
+      --accent-snow: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Custom range slider styling */
+    input[type="range"].expedition-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.22);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].expedition-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #fffbeb;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].expedition-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"].expedition-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #fffbeb;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+      cursor: pointer;
+    }
+
+    /* 3D floating waypoint labels */
+    .waypoint-tag {
+      position: fixed;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      z-index: 10;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      cursor: pointer;
+    }
+
+    .waypoint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      background: rgba(9, 14, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+    }
+
+    .waypoint-pill.active-stop {
+      border-color: #f59e0b;
+      background: rgba(120, 53, 15, 0.88);
+      color: #fef3c7;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+    }
+
+    .waypoint-pill.peak-tag {
+      border-color: rgba(186, 230, 253, 0.55);
+      background: rgba(12, 74, 110, 0.78);
+      color: #e0f2fe;
+    }
+
+    /* Subtle scrollbar for side drawer on mobile/small heights */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D WebGL Canvas Container -->
+  <div id="canvas-container">
+    <canvas id="scene-canvas"></canvas>
+  </div>
+
+  <!-- Projected 3D Labels Overlay -->
+  <div id="labels-overlay" class="pointer-events-none fixed inset-0 z-10 overflow-hidden"></div>
+
+  <!-- Custom Non-Blocking Toast / Message Banner -->
+  <div id="status-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 hidden pointer-events-none">
+    <div class="glass-panel rounded-xl px-4 py-2 text-xs font-medium text-amber-200 flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+      <span id="status-toast-text">Initializing Himalayan terrain...</span>
+    </div>
+  </div>
+
+  <!-- Top Header & Day Selector Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+      <!-- Brand Title -->
+      <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+            <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 20h18L14 6l-4 7-3-3-4 10z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">HIMALAYA NH-5 EXPEDITION</h1>
+              <span class="hidden sm:inline-block text-[10px] font-mono-tech uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30">5D / 4N</span>
+            </div>
+            <p class="text-[11px] text-slate-300/80">Sutlej Valley · Kinnaur · Kinner Kailash</p>
+          </div>
+        </div>
+
+        <!-- Mobile Toggle Drawer Button -->
+        <button id="toggle-panel-btn" type="button" class="lg:hidden px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/40 text-xs font-semibold text-amber-300 transition">
+          Itinerary & Elev
+        </button>
+      </div>
+
+      <!-- Day Selector Pills -->
+      <nav id="day-tabs" aria-label="Day selector" class="glass-panel rounded-2xl p-1.5 pointer-events-auto flex items-center gap-1 overflow-x-auto custom-scroll">
+        <button data-day="all" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25">
+          Full Journey (5 Days)
+        </button>
+        <button data-day="1" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5">
+          Day 1
+        </button>
+        <button data-day="2" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5">
+          Day 2
+        </button>
+        <button data-day="3" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5">
+          Day 3
+        </button>
+        <button data-day="4" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5">
+          Day 4
+        </button>
+        <button data-day="5" class="day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5">
+          Day 5
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Right Side HUD & Elevation Panel -->
+  <aside id="info-panel" class="fixed top-28 lg:top-20 right-3 sm:right-4 bottom-24 lg:bottom-24 w-[calc(100vw-1.5rem)] sm:w-96 z-20 glass-panel rounded-2xl p-4 flex flex-col gap-3.5 overflow-y-auto custom-scroll transition-transform duration-300 translate-x-[115%] lg:translate-x-0 pointer-events-auto">
+    <!-- Active Day / Route Header -->
+    <div class="border-b border-slate-700/60 pb-3">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span id="hud-day-badge" class="text-[11px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30">
+          Full Circuit
+        </span>
+        <span id="hud-distance" class="text-xs font-mono-tech font-semibold text-sky-300">
+          540–585 km est.
+        </span>
+      </div>
+      <h2 id="hud-route-title" class="text-base sm:text-lg font-bold text-white leading-snug">
+        Shimla → Narkanda → Kalpa → Sarahan → Shimla
+      </h2>
+      <p id="hud-overnight" class="text-xs text-amber-200/90 mt-1 flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+        <span>Four nights: Narkanda (1), Kalpa (2), Sarahan (1).</span>
+      </p>
+    </div>
+
+    <!-- Live Telemetry Readout -->
+    <div class="grid grid-cols-3 gap-2">
+      <div class="rounded-xl bg-slate-900/75 border border-slate-700/50 p-2.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Location</div>
+        <div id="hud-current-stop" class="text-xs font-bold text-white truncate mt-0.5">Shimla</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/75 border border-slate-700/50 p-2.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Altitude</div>
+        <div id="hud-altitude" class="text-xs font-mono-tech font-bold text-amber-300 mt-0.5">2,205 m</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/75 border border-slate-700/50 p-2.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Progress</div>
+        <div id="hud-progress-pct" class="text-xs font-mono-tech font-bold text-sky-300 mt-0.5">0%</div>
+      </div>
+    </div>
+
+    <!-- Elevation Profile Chart -->
+    <div class="rounded-xl bg-slate-900/80 border border-slate-700/60 p-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Elevation Profile (m ASL)</span>
+        <span class="text-[10px] font-mono-tech text-slate-400">Gorge ↔ Ridge</span>
+      </div>
+      <div class="relative w-full h-28">
+        <svg id="elevation-svg" class="w-full h-full overflow-visible" viewBox="0 0 320 105" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="elevAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.48" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <!-- Grid lines -->
+          <line x1="0" y1="20" x2="320" y2="20" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3" />
+          <line x1="0" y1="52" x2="320" y2="52" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3" />
+          <line x1="0" y1="84" x2="320" y2="84" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3" />
+          <!-- Area & Stroke -->
+          <path id="elev-area-path" d="" fill="url(#elevAreaGrad)"></path>
+          <path id="elev-line-path" d="" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+          <!-- Waypoint dots -->
+          <g id="elev-dots"></g>
+          <!-- Active rider indicator on chart -->
+          <circle id="elev-rider-dot" cx="0" cy="50" r="4.5" fill="#38bdf8" stroke="#ffffff" stroke-width="1.8"></circle>
+        </svg>
+      </div>
+      <div class="flex justify-between text-[10px] font-mono-tech text-slate-400 mt-1">
+        <span id="elev-min-label">~1,020 m (Sutlej)</span>
+        <span id="elev-max-label">~2,960 m (Kalpa)</span>
+      </div>
+    </div>
+
+    <!-- Day Notes & Highlights -->
+    <div class="space-y-2.5">
+      <p id="hud-description" class="text-xs leading-relaxed text-slate-300">
+        Ride along the historic Hindustan–Tibet Highway (NH 5) through pine ridges, deep Sutlej river gorges, traditional Kinnauri timber-and-stone villages, and panoramic views of sacred Kinner Kailash.
+      </p>
+
+      <div class="rounded-xl bg-slate-900/65 border border-slate-800 p-2.5">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-300/90 mb-1.5">Expedition Highlights</div>
+        <ul class="space-y-1 text-[11px] text-slate-300">
+          <li class="flex items-start gap-2"><span class="text-sky-400 mt-0.5">•</span><span><strong>Sutlej Valley & NH 5:</strong> Cliffside highway & river canyons</span></li>
+          <li class="flex items-start gap-2"><span class="text-sky-400 mt-0.5">•</span><span><strong>Kinner Kailash Views:</strong> Towering snow-crowned massif above Kalpa</span></li>
+          <li class="flex items-start gap-2"><span class="text-sky-400 mt-0.5">•</span><span><strong>Kinnauri Villages:</strong> Roghi cliff stretch, Reckong Peo & Sarahan</span></li>
+          <li class="flex items-start gap-2"><span class="text-sky-400 mt-0.5">•</span><span><strong>Overnights:</strong> Narkanda (1), Kalpa (2), Sarahan (1)</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Quick Day Schedule Reference -->
+    <div class="border-t border-slate-700/60 pt-2.5">
+      <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">5-Day Itinerary Log</div>
+      <div id="itinerary-list" class="space-y-1 text-[11px]"></div>
+    </div>
+  </aside>
+
+  <!-- Bottom Control Dock: Playback, Scrubber & Camera Presets -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-5xl mx-auto glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 pointer-events-auto flex flex-col gap-2.5">
+      <!-- Top Row: Play/Pause, Scrubber, Speed -->
+      <div class="flex items-center gap-3">
+        <button id="play-pause-btn" type="button" aria-label="Play or Pause Journey" class="w-10 h-10 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/25 transition shrink-0">
+          <!-- Play icon (default) -->
+          <svg id="play-icon" class="w-4 h-4 fill-current ml-0.5" viewBox="0 0 24 24">
+            <path d="M6 4l15 8-15 8V4z"></path>
+          </svg>
+          <!-- Pause icon -->
+          <svg id="pause-icon" class="w-4 h-4 fill-current hidden" viewBox="0 0 24 24">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </button>
+
+        <div class="flex-1 flex flex-col gap-1">
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-400">
+            <span id="scrubber-start-label">Shimla</span>
+            <span id="scrubber-status" class="text-amber-300 font-medium">Ready to Ride</span>
+            <span id="scrubber-end-label">Shimla</span>
+          </div>
+          <input id="progress-slider" type="range" min="0" max="1000" value="0" class="expedition-slider w-full" aria-label="Journey progress scrubber" />
+        </div>
+
+        <button id="speed-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/40 text-xs font-mono-tech font-semibold text-sky-300 transition shrink-0" title="Cycle playback speed">
+          1x
+        </button>
+      </div>
+
+      <!-- Bottom Row: Camera Presets & Label Toggle -->
+      <div class="flex items-center justify-between gap-2 overflow-x-auto custom-scroll pt-0.5 border-t border-slate-800/80">
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">Camera:</span>
+          <button data-cam="overview" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-200 border border-sky-400/40 transition whitespace-nowrap">
+            Overview
+          </button>
+          <button data-cam="follow" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 hover:text-white border border-slate-700/60 transition whitespace-nowrap">
+            Follow Rider
+          </button>
+          <button data-cam="sutlej" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 hover:text-white border border-slate-700/60 transition whitespace-nowrap">
+            Sutlej Gorge
+          </button>
+          <button data-cam="kailash" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 hover:text-white border border-slate-700/60 transition whitespace-nowrap">
+            Kinner Kailash View
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="toggle-labels-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 hover:bg-slate-700 text-slate-300 border border-slate-700/60 transition whitespace-nowrap">
+            Labels: ON
+          </button>
+          <button id="reset-view-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 hover:bg-slate-700 text-amber-300 border border-slate-700/60 transition whitespace-nowrap">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. EXPEDITION DATA & ITINERARY DEFINITION
+      // =========================================================================
+      // World coordinates represent a stylized 3D Himalayan basin (X: West-East, Z: South-North, Y: Elevation)
+      const WAYPOINTS = {
+        shimla:     { id: "shimla",     name: "Shimla",       elev: 2205, x: -78, z:  46, note: "Queen of Hills · Expedition Start & Finish" },
+        narkanda:   { id: "narkanda",   name: "Narkanda",     elev: 2708, x: -42, z:  22, note: "Night 1 · Hatu Ridge & Apple Orchards" },
+        rampur:     { id: "rampur",     name: "Rampur",       elev: 1020, x: -14, z:  16, note: "Sutlej River Bank · NH-5 Gateway" },
+        kalpa:      { id: "kalpa",      name: "Kalpa",        elev: 2960, x:  38, z: -18, note: "Nights 2 & 3 · Kinner Kailash & Kinnauri Heritage" },
+        roghi:      { id: "roghi",      name: "Roghi",        elev: 2810, x:  52, z: -26, note: "Cliffside Village & Dramatic Drop" },
+        reckongpeo: { id: "reckongpeo", name: "Reckong Peo",  elev: 2290, x:  44, z: -10, note: "Kinnaur District HQ · Pine & Deodar Slopes" },
+        sarahan:    { id: "sarahan",    name: "Sarahan",      elev: 2313, x:  14, z:  28, note: "Night 4 · Gateway to Kinnaur & Bhimakali" },
+        kailash:    { id: "kailash",    name: "Kinner Kailash", elev: 6050, x: 56, z: -52, isPeak: true, note: "Sacred 6,050m Massif · Shivling Rock" }
+      };
+
+      // Ordered route sequence across all 5 days
+      // Note: Day 3 loops Kalpa -> Roghi -> Reckong Peo -> Kalpa
+      const ROUTE_LEGS = [
+        // Day 1: Shimla -> Narkanda (65 km)
+        { day: 1, from: "shimla",     to: "narkanda",   distKm: 65,  curveOffset: { x: -4, z: -6, yBoost: 1.5 } },
+        // Day 2: Narkanda -> Rampur -> Kalpa (170-180 km)
+        { day: 2, from: "narkanda",   to: "rampur",     distKm: 62,  curveOffset: { x:  2, z:  5, yBoost: -3.5 } },
+        { day: 2, from: "rampur",     to: "kalpa",      distKm: 113, curveOffset: { x:  8, z: -8, yBoost: 2.2 } },
+        // Day 3: Kalpa -> Roghi -> Reckong Peo -> Kalpa (25-40 km)
+        { day: 3, from: "kalpa",      to: "roghi",      distKm: 13,  curveOffset: { x:  3, z: -3, yBoost: 0.5 } },
+        { day: 3, from: "roghi",      to: "reckongpeo", distKm: 11,  curveOffset: { x:  4, z:  3, yBoost: -0.8 } },
+        { day: 3, from: "reckongpeo", to: "kalpa",      distKm: 9,   curveOffset: { x: -2, z: -2, yBoost: 0.6 } },
+        // Day 4: Kalpa -> Sarahan (120-140 km)
+        { day: 4, from: "kalpa",      to: "sarahan",    distKm: 130, curveOffset: { x: -6, z: 10, yBoost: -1.5 } },
+        // Day 5: Sarahan -> Shimla (160-180 km)
+        { day: 5, from: "sarahan",    to: "shimla",     distKm: 170, curveOffset: { x: -24, z: 22, yBoost: -2.0 } }
+      ];
+
+      const DAY_META = {
+        all: {
+          badge: "Full Circuit · 5 Days",
+          title: "Shimla → Narkanda → Kalpa → Sarahan → Shimla",
+          distance: "540–585 km total",
+          overnight: "Four nights: Narkanda (1), Kalpa (2), Sarahan (1).",
+          description: "Complete Himalayan circuit following the Sutlej valley and Hindustan–Tibet Highway (NH 5), with sweeping views of Kinner Kailash, cliffside Roghi, and traditional Kinnauri villages.",
+          startLabel: "Shimla",
+          endLabel: "Shimla"
+        },
+        1: {
+          badge: "Day 1 of 5",
+          title: "Shimla → Narkanda",
+          distance: "65 km",
+          overnight: "Night 1: Stay in Narkanda",
+          description: "Climb out of Shimla past Kufri and Fagu along forested cedar ridges up to Narkanda, perched near the Hatu peak saddle amidst apple orchards.",
+          startLabel: "Shimla",
+          endLabel: "Narkanda"
+        },
+        2: {
+          badge: "Day 2 of 5",
+          title: "Narkanda → Rampur → Kalpa",
+          distance: "170–180 km",
+          overnight: "Night 2: Stay in Kalpa",
+          description: "Descend into the warm Sutlej river gorge at Rampur, then ride deep into Kinnaur along NH 5 cliffs rising up to scenic Kalpa facing Kinner Kailash.",
+          startLabel: "Narkanda",
+          endLabel: "Kalpa"
+        },
+        3: {
+          badge: "Day 3 of 5",
+          title: "Kalpa → Roghi → Reckong Peo → Kalpa",
+          distance: "25–40 km",
+          overnight: "Night 3: Stay in Kalpa",
+          description: "Short exploratory loop to dramatic cliff-edge Roghi village and district hub Reckong Peo before returning to Kalpa for sunset over the massif.",
+          startLabel: "Kalpa",
+          endLabel: "Kalpa"
+        },
+        4: {
+          badge: "Day 4 of 5",
+          title: "Kalpa → Sarahan",
+          distance: "120–140 km",
+          overnight: "Night 4: Stay in Sarahan",
+          description: "Retrace along the dramatic Sutlej valley corridor and turn up to Sarahan, famed for traditional Kinnauri-Pahari architecture and mountain vistas.",
+          startLabel: "Kalpa",
+          endLabel: "Sarahan"
+        },
+        5: {
+          badge: "Day 5 of 5",
+          title: "Sarahan → Shimla",
+          distance: "160–180 km",
+          overnight: "Return to Shimla (Journey Complete)",
+          description: "Scenic final leg winding back through lush mid-hill valleys and mountain switchbacks to conclude the circuit in Shimla.",
+          startLabel: "Sarahan",
+          endLabel: "Shimla"
+        }
+      };
+
+      const ITINERARY_ROWS = [
+        { day: 1, ride: "Shimla → Narkanda", dist: "65 km", night: "Narkanda" },
+        { day: 2, ride: "Narkanda → Rampur → Kalpa", dist: "170–180 km", night: "Kalpa" },
+        { day: 3, ride: "Kalpa → Roghi → Reckong Peo → Kalpa", dist: "25–40 km", night: "Kalpa" },
+        { day: 4, ride: "Kalpa → Sarahan", dist: "120–140 km", night: "Sarahan" },
+        { day: 5, ride: "Sarahan → Shimla", dist: "160–180 km", night: "Shimla" }
+      ];
+
+      // =========================================================================
+      // 2. PROCEDURAL HIMALAYAN TERRAIN & SUTLEJ GORGE HEIGHT FUNCTION
+      // =========================================================================
+      // Deterministic pseudo-noise for organic ridges, valleys, and alpine peaks
+      function hash2D(ix, iz) {
+        const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function smoothNoise(x, z) {
+        const ix = Math.floor(x);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uz = fz * fz * (3 - 2 * fz);
+
+        const a = hash2D(ix, iz);
+        const b = hash2D(ix + 1, iz);
+        const c = hash2D(ix, iz + 1);
+        const d = hash2D(ix + 1, iz + 1);
+
+        return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+      }
+
+      function fbm(x, z, octaves = 5) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * smoothNoise(x * freq, z * freq);
+          freq *= 2.05;
+          amp *= 0.48;
+        }
+        return value;
+      }
+
+      // Sutlej river centerline path (curves from northeast Kinnaur through Rampur toward southwest)
+      function getSutlejRiverZ(x) {
+        return 14 - 0.34 * x + Math.sin(x * 0.045) * 9.5 + Math.cos(x * 0.022) * 5.0;
+      }
+
+      // Compute 3D world Y height for any (x, z) coordinate
+      function getTerrainHeight(x, z) {
+        // Base Himalayan uplift increasing toward north/east (Kinner Kailash sector)
+        const northEastRise = Math.max(0, (-z + 25) * 0.14 + (x + 60) * 0.08);
+        const ridgeNoise = fbm(x * 0.024 + 11.3, z * 0.024 - 4.7, 5);
+        const detailNoise = fbm(x * 0.085, z * 0.085, 3);
+
+        // Sharp ridge folds
+        const ridgeFold = 1.0 - Math.abs(ridgeNoise * 2.0 - 1.0);
+        let h = -4.0 + northEastRise * 0.65 + ridgeNoise * 16.5 + Math.pow(ridgeFold, 1.8) * 11.0 + (detailNoise - 0.5) * 3.2;
+
+        // Carve deep Sutlej River Gorge
+        const riverZ = getSutlejRiverZ(x);
+        const distToRiver = Math.abs(z - riverZ);
+        const gorgeWidth = 13.0;
+        if (distToRiver < gorgeWidth * 1.9) {
+          const t = Math.min(1, distToRiver / (gorgeWidth * 1.9));
+          const gorgeCarve = Math.cos(t * Math.PI * 0.5);
+          h -= Math.pow(gorgeCarve, 1.5) * 13.5;
+        }
+
+        // Kinner Kailash sacred massif peak around (56, -52)
+        const k = WAYPOINTS.kailash;
+        const dxK = x - k.x;
+        const dzK = z - k.z;
+        const distK = Math.sqrt(dxK * dxK + dzK * dzK);
+        if (distK < 34) {
+          const peakFactor = Math.cos((distK / 34) * Math.PI * 0.5);
+          h += Math.pow(Math.max(0, peakFactor), 1.65) * 34.0;
+        }
+
+        // Gentle terraces near towns so markers & roads sit cleanly
+        const towns = [
+          WAYPOINTS.shimla, WAYPOINTS.narkanda, WAYPOINTS.rampur,
+          WAYPOINTS.kalpa, WAYPOINTS.roghi, WAYPOINTS.reckongpeo, WAYPOINTS.sarahan
+        ];
+        for (let i = 0; i < towns.length; i++) {
+          const tw = towns[i];
+          const d = Math.hypot(x - tw.x, z - tw.z);
+          if (d < 6.5) {
+            const targetY = (tw.elev - 900) / 145;
+            const blend = Math.pow(1 - d / 6.5, 2) * 0.45;
+            h = h * (1 - blend) + targetY * blend;
+          }
+        }
+
+        return h;
+      }
+
+      // Convert real-world altitude (meters ASL) to a normalized elevation scale for visual consistency
+      function metersToVisualY(elevMeters) {
+        return (elevMeters - 900) / 145;
+      }
+
+      // =========================================================================
+      // 3. THREE.JS SCENE SETUP, TERRAIN MESH, RIVER & ROUTE CURVES
+      // =========================================================================
+      const container = document.getElementById("canvas-container");
+      const canvas = document.getElementById("scene-canvas");
+      const labelsOverlay = document.getElementById("labels-overlay");
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070d19);
+      scene.fog = new THREE.FogExp2(0x091324, 0.0046);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 650);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+
+      // Lighting: Crisp Himalayan sunlight + cool sky fill + rim light
+      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.85);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+      dirLight.position.set(85, 115, 65);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 20;
+      dirLight.shadow.camera.far = 320;
+      const dCam = 120;
+      dirLight.shadow.camera.left = -dCam;
+      dirLight.shadow.camera.right = dCam;
+      dirLight.shadow.camera.top = dCam;
+      dirLight.shadow.camera.bottom = -dCam;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      rimLight.position.set(-90, 45, -80);
+      scene.add(rimLight);
+
+      // Build Procedural Terrain Mesh with Vertex Colors (Gorge -> Forest -> Alpine Rock -> Snow)
+      const TERRAIN_SIZE = 240;
+      const TERRAIN_SEGMENTS = 190;
+      const terrainGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
+      terrainGeo.rotateX(-Math.PI / 2);
+
+      const posAttr = terrainGeo.attributes.position;
+      const colors = new Float32Array(posAttr.count * 3);
+
+      const cGorge = new THREE.Color(0x163832);     // Deep river valley
+      const cForest = new THREE.Color(0x1e4d2b);    // Pine & deodar slopes
+      const cHighMeadow = new THREE.Color(0x4d5d3b);// Sub-alpine ridge
+      const cRock = new THREE.Color(0x5c6470);      // Granite & slate cliff
+      const cSnow = new THREE.Color(0xf1f5f9);      // Snow-capped peaks
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const vy = getTerrainHeight(vx, vz);
+        posAttr.setY(i, vy);
+
+        // Compute local slope approximation
+        const hX = getTerrainHeight(vx + 1.2, vz);
+        const hZ = getTerrainHeight(vx, vz + 1.2);
+        const slope = Math.hypot(hX - vy, hZ - vy) / 1.2;
+
+        const tempCol = new THREE.Color();
+        if (vy < 2.5) {
+          const t = THREE.MathUtils.clamp((vy + 14) / 16.5, 0, 1);
+          tempCol.lerpColors(cGorge, cForest, t);
+        } else if (vy < 14.5) {
+          const t = (vy - 2.5) / 12.0;
+          tempCol.lerpColors(cForest, cHighMeadow, t);
+        } else if (vy < 24.5) {
+          const t = (vy - 14.5) / 10.0;
+          tempCol.lerpColors(cHighMeadow, cRock, t);
+        } else {
+          const snowLine = 25.5 - slope * 3.5;
+          const t = THREE.MathUtils.clamp((vy - snowLine) / 6.5, 0, 1);
+          tempCol.lerpColors(cRock, cSnow, t);
+        }
+
+        // Steep cliff faces lean rocky
+        if (slope > 0.72 && vy < 27) {
+          tempCol.lerp(cRock, THREE.MathUtils.clamp((slope - 0.72) * 1.4, 0, 0.7));
+        }
+
+        colors[i * 3] = tempCol.r;
+        colors[i * 3 + 1] = tempCol.g;
+        colors[i * 3 + 2] = tempCol.b;
+      }
+
+      terrainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+
+      const terrainMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.04,
+        flatShading: false
+      });
+
+      const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      terrainMesh.receiveShadow = true;
+      scene.add(terrainMesh);
+
+      // Build Sutlej River Ribbon following the carved gorge
+      const riverPoints = [];
+      for (let x = -115; x <= 115; x += 4) {
+        const rz = getSutlejRiverZ(x);
+        const groundY = getTerrainHeight(x, rz);
+        riverPoints.push(new THREE.Vector3(x, groundY + 0.55, rz));
+      }
+      const riverCurve = new THREE.CatmullRomCurve3(riverPoints);
+      const riverTubeGeo = new THREE.TubeGeometry(riverCurve, 120, 1.35, 8, false);
+      // Flatten slightly to read as river ribbon
+      riverTubeGeo.scale(1, 0.25, 1);
+      const riverMat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.35,
+        roughness: 0.18,
+        metalness: 0.65,
+        transparent: true,
+        opacity: 0.88
+      });
+      const riverMesh = new THREE.Mesh(riverTubeGeo, riverMat);
+      scene.add(riverMesh);
+
+      // Add subtle pine/deodar cluster instances on mid-elevation slopes
+      const treeGeo = new THREE.ConeGeometry(0.65, 2.2, 6);
+      const treeMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9 });
+      const treePositions = [];
+      for (let i = 0; i < 420; i++) {
+        const tx = (hash2D(i, 3.1) - 0.5) * 185;
+        const tz = (hash2D(7.7, i) - 0.5) * 165;
+        const ty = getTerrainHeight(tx, tz);
+        const distRiver = Math.abs(tz - getSutlejRiverZ(tx));
+        if (ty > 4.0 && ty < 18.5 && distRiver > 5.5) {
+          treePositions.push({ x: tx, y: ty + 0.75, z: tz, s: 0.75 + hash2D(i, 9.2) * 0.75 });
+        }
+      }
+      const treeInstanced = new THREE.InstancedMesh(treeGeo, treeMat, treePositions.length);
+      const dummy = new THREE.Object3D();
+      treePositions.forEach((p, idx) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.scale.set(p.s, p.s * (0.9 + hash2D(idx, 1.4) * 0.3), p.s);
+        dummy.rotation.y = hash2D(idx, 5.5) * Math.PI * 2;
+        dummy.updateMatrix();
+        treeInstanced.setMatrixAt(idx, dummy.matrix);
+      });
+      treeInstanced.instanceMatrix.needsUpdate = true;
+      scene.add(treeInstanced);
+
+      // =========================================================================
+      // 4. ROUTE CURVES, GLOWING PATHS, WAYPOINT PINS & RIDER MARKER
+      // =========================================================================
+      const legObjects = []; // Each entry: { leg, curve, points, tubeMesh, glowMesh, cumDist }
+
+      let totalRouteLength = 0;
+      ROUTE_LEGS.forEach((leg, idx) => {
+        const a = WAYPOINTS[leg.from];
+        const b = WAYPOINTS[leg.to];
+
+        const p0 = new THREE.Vector3(a.x, getTerrainHeight(a.x, a.z) + 0.65, a.z);
+        const p3 = new THREE.Vector3(b.x, getTerrainHeight(b.x, b.z) + 0.65, b.z);
+
+        const midX = (a.x + b.x) * 0.5 + (leg.curveOffset ? leg.curveOffset.x : 0);
+        const midZ = (a.z + b.z) * 0.5 + (leg.curveOffset ? leg.curveOffset.z : 0);
+        const midY = getTerrainHeight(midX, midZ) + 0.85 + (leg.curveOffset ? leg.curveOffset.yBoost : 0);
+
+        const q1X = THREE.MathUtils.lerp(p0.x, midX, 0.55);
+        const q1Z = THREE.MathUtils.lerp(p0.z, midZ, 0.55);
+        const p1 = new THREE.Vector3(q1X, getTerrainHeight(q1X, q1Z) + 0.75, q1Z);
+
+        const p2 = new THREE.Vector3(midX, midY, midZ);
+
+        const q3X = THREE.MathUtils.lerp(midX, p3.x, 0.55);
+        const q3Z = THREE.MathUtils.lerp(midZ, p3.z, 0.55);
+        const p4 = new THREE.Vector3(q3X, getTerrainHeight(q3X, q3Z) + 0.75, q3Z);
+
+        const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p4, p3]);
+        const sampledPoints = curve.getPoints(48);
+
+        // Snap sampled points closely to terrain so road hugs ridges/valleys naturally
+        for (let i = 1; i < sampledPoints.length - 1; i++) {
+          const pt = sampledPoints[i];
+          pt.y = getTerrainHeight(pt.x, pt.z) + 0.62;
+        }
+        const snappedCurve = new THREE.CatmullRomCurve3(sampledPoints);
+        const len = snappedCurve.getLength();
+
+        const tubeGeo = new THREE.TubeGeometry(snappedCurve, 56, 0.34, 8, false);
+        const tubeMat = new THREE.MeshStandardMaterial({
+          color: 0xf59e0b,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.55,
+          roughness: 0.3,
+          metalness: 0.2
+        });
+        const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+        tubeMesh.castShadow = true;
+        scene.add(tubeMesh);
+
+        // Outer subtle glow ribbon
+        const glowGeo = new THREE.TubeGeometry(snappedCurve, 40, 0.65, 6, false);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: 0xfbbf24,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false
+        });
+        const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+        scene.add(glowMesh);
+
+        legObjects.push({
+          index: idx,
+          leg,
+          curve: snappedCurve,
+          length: len,
+          startDist: totalRouteLength,
+          endDist: totalRouteLength + len,
+          tubeMesh,
+          glowMesh,
+          tubeMat,
+          glowMat
+        });
+
+        totalRouteLength += len;
+      });
+
+      // Waypoint 3D Pins + HTML Projected Labels
+      const waypointVisuals = [];
+      Object.values(WAYPOINTS).forEach((wp) => {
+        const wy = wp.isPeak
+          ? getTerrainHeight(wp.x, wp.z) + 0.5
+          : getTerrainHeight(wp.x, wp.z) + 0.4;
+        const worldPos = new THREE.Vector3(wp.x, wy, wp.z);
+
+        const group = new THREE.Group();
+        group.position.copy(worldPos);
+
+        if (wp.isPeak) {
+          // Snow-capped Kinner Kailash beacon spire
+          const coneGeo = new THREE.ConeGeometry(1.5, 4.2, 4);
+          const coneMat = new THREE.MeshStandardMaterial({
+            color: 0xe0f2fe,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 0.35,
+            roughness: 0.25
+          });
+          const spire = new THREE.Mesh(coneGeo, coneMat);
+          spire.position.y = 2.1;
+          group.add(spire);
+        } else {
+          // Vertical stem + glowing marker sphere
+          const stemGeo = new THREE.CylinderGeometry(0.1, 0.1, 2.2, 8);
+          const stemMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.75 });
+          const stem = new THREE.Mesh(stemGeo, stemMat);
+          stem.position.y = 1.1;
+          group.add(stem);
+
+          const pinGeo = new THREE.SphereGeometry(0.68, 16, 16);
+          const pinMat = new THREE.MeshStandardMaterial({
+            color: 0xfbbf24,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.65,
+            roughness: 0.2
+          });
+          const pin = new THREE.Mesh(pinGeo, pinMat);
+          pin.position.y = 2.3;
+          group.add(pin);
+        }
+
+        scene.add(group);
+
+        // Create HTML floating tag
+        const tagEl = document.createElement("div");
+        tagEl.className = "waypoint-tag";
+        tagEl.innerHTML = `
+          <div class="waypoint-pill ${wp.isPeak ? "peak-tag" : ""}">
+            <span class="w-1.5 h-1.5 rounded-full ${wp.isPeak ? "bg-sky-300" : "bg-amber-400"}"></span>
+            <span>${wp.name}</span>
+            <span class="font-mono-tech text-[10px] opacity-75">${wp.elev.toLocaleString()}m</span>
+          </div>
+        `;
+        tagEl.addEventListener("click", () => {
+          showToast(`${wp.name} (${wp.elev.toLocaleString()} m) — ${wp.note}`);
+          focusCameraOnPoint(worldPos, wp.isPeak ? 36 : 24);
+        });
+        labelsOverlay.appendChild(tagEl);
+
+        waypointVisuals.push({
+          wp,
+          worldPos: new THREE.Vector3(wp.x, wy + (wp.isPeak ? 4.4 : 2.6), wp.z),
+          tagEl,
+          pillEl: tagEl.querySelector(".waypoint-pill")
+        });
+      });
+
+      // Animated Expedition Rider / Adventure Marker
+      const riderGroup = new THREE.Group();
+      const riderBodyGeo = new THREE.ConeGeometry(0.85, 2.3, 12);
+      riderBodyGeo.rotateX(Math.PI / 2);
+      const riderBodyMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+        metalness: 0.4
+      });
+      const riderMesh = new THREE.Mesh(riderBodyGeo, riderBodyMat);
+      riderMesh.position.y = 1.25;
+      riderMesh.castShadow = true;
+      riderGroup.add(riderMesh);
+
+      // Pulsing halo ring under rider
+      const ringGeo = new THREE.RingGeometry(1.1, 1.65, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.75
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.position.y = 0.25;
+      riderGroup.add(ringMesh);
+
+      scene.add(riderGroup);
+
+      // =========================================================================
+      // 5. CAMERA ORBIT / PAN / ZOOM + PRESET INTERPOLATION
+      // =========================================================================
+      const orbitState = {
+        target: new THREE.Vector3(6, 10, 4),
+        spherical: new THREE.Spherical(138, 1.02, 0.55), // radius, phi (polar), theta (azimuth)
+        isDragging: false,
+        dragMode: "orbit", // "orbit" or "pan"
+        prevX: 0,
+        prevY: 0,
+        autoCamTransition: false,
+        desiredTarget: new THREE.Vector3(6, 10, 4),
+        desiredSpherical: new THREE.Spherical(138, 1.02, 0.55),
+        activePreset: "overview"
+      };
+
+      function applySphericalToCamera() {
+        orbitState.spherical.phi = THREE.MathUtils.clamp(orbitState.spherical.phi, 0.18, Math.PI * 0.46);
+        orbitState.spherical.radius = THREE.MathUtils.clamp(orbitState.spherical.radius, 12, 250);
+
+        const offset = new THREE.Vector3().setFromSpherical(orbitState.spherical);
+        camera.position.copy(orbitState.target).add(offset);
+        camera.lookAt(orbitState.target);
+      }
+
+      function focusCameraOnPoint(pt, distance = 32, phi = 1.05, theta = 0.6) {
+        orbitState.desiredTarget.copy(pt);
+        orbitState.desiredSpherical.set(distance, phi, theta);
+        orbitState.autoCamTransition = true;
+      }
+
+      function setCameraPreset(presetName) {
+        orbitState.activePreset = presetName;
+        document.querySelectorAll(".cam-btn").forEach((btn) => {
+          const isActive = btn.dataset.cam === presetName;
+          btn.className = isActive
+            ? "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/25 text-sky-200 border border-sky-400/50 transition whitespace-nowrap"
+            : "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 hover:text-white border border-slate-700/60 transition whitespace-nowrap";
+        });
+
+        if (presetName === "overview") {
+          focusCameraOnPoint(new THREE.Vector3(6, 10, 4), 142, 1.0, 0.52);
+        } else if (presetName === "sutlej") {
+          const rx = -8;
+          const rz = getSutlejRiverZ(rx);
+          const ry = getTerrainHeight(rx, rz) + 4;
+          focusCameraOnPoint(new THREE.Vector3(rx, ry, rz), 52, 1.15, 0.95);
+        } else if (presetName === "kailash") {
+          const k = WAYPOINTS.kailash;
+          const ky = getTerrainHeight(k.x, k.z) + 14;
+          focusCameraOnPoint(new THREE.Vector3(k.x - 6, ky, k.z + 6), 68, 1.08, -0.45);
+        } else if (presetName === "follow") {
+          orbitState.autoCamTransition = true;
+          orbitState.desiredTarget.copy(riderGroup.position).add(new THREE.Vector3(0, 3, 0));
+          orbitState.desiredSpherical.set(36, 1.02, orbitState.spherical.theta);
+        }
+      }
+
+      // Pointer & Touch Events for Smooth Orbit / Pan / Zoom
+      canvas.addEventListener("pointerdown", (e) => {
+        orbitState.isDragging = true;
+        orbitState.autoCamTransition = false;
+        orbitState.prevX = e.clientX;
+        orbitState.prevY = e.clientY;
+        orbitState.dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!orbitState.isDragging) return;
+        const dx = e.clientX - orbitState.prevX;
+        const dy = e.clientY - orbitState.prevY;
+        orbitState.prevX = e.clientX;
+        orbitState.prevY = e.clientY;
+
+        if (orbitState.dragMode === "orbit") {
+          orbitState.spherical.theta -= dx * 0.0065;
+          orbitState.spherical.phi -= dy * 0.0065;
+          applySphericalToCamera();
+        } else {
+          // Pan along camera right and forward-XZ vectors
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+
+          const panScale = orbitState.spherical.radius * 0.0014;
+          orbitState.target.addScaledVector(right, -dx * panScale);
+          orbitState.target.addScaledVector(forward, dy * panScale);
+          orbitState.target.x = THREE.MathUtils.clamp(orbitState.target.x, -95, 95);
+          orbitState.target.z = THREE.MathUtils.clamp(orbitState.target.z, -95, 95);
+          applySphericalToCamera();
+        }
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        orbitState.isDragging = false;
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        orbitState.autoCamTransition = false;
+        orbitState.spherical.radius *= e.deltaY > 0 ? 1.09 : 0.91;
+        applySphericalToCamera();
+      }, { passive: false });
+
+      // Two-finger pinch zoom & pan on touch screens
+      let lastTouchDist = null;
+      let lastTouchMid = null;
+      canvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+          orbitState.autoCamTransition = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          lastTouchDist = Math.hypot(dx, dy);
+          lastTouchMid = {
+            x: (e.touches[0].clientX + e.touches[1].clientX) * 0.5,
+            y: (e.touches[0].clientY + e.touches[1].clientY) * 0.5
+          };
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2 && lastTouchDist !== null && lastTouchMid !== null) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1) {
+            orbitState.spherical.radius *= lastTouchDist / dist;
+            lastTouchDist = dist;
+          }
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+          const panDx = midX - lastTouchMid.x;
+          const panDy = midY - lastTouchMid.y;
+          lastTouchMid = { x: midX, y: midY };
+
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+          const panScale = orbitState.spherical.radius * 0.0016;
+          orbitState.target.addScaledVector(right, -panDx * panScale);
+          orbitState.target.addScaledVector(forward, panDy * panScale);
+          applySphericalToCamera();
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchend", () => {
+        lastTouchDist = null;
+        lastTouchMid = null;
+      });
+
+      // =========================================================================
+      // 6. DAY FILTERING, PLAYBACK ENGINE, ELEVATION CHART & HUD SYNC
+      // =========================================================================
+      const appState = {
+        selectedDay: "all", // "all" or 1..5
+        progress: 0,        // 0.0 to 1.0 within active leg slice
+        isPlaying: false,
+        speedMultiplier: 1,
+        showLabels: true
+      };
+
+      function getActiveLegSlice() {
+        if (appState.selectedDay === "all") {
+          return legObjects;
+        }
+        return legObjects.filter((item) => item.leg.day === Number(appState.selectedDay));
+      }
+
+      function highlightActiveLegs() {
+        const activeSet = new Set(getActiveLegSlice().map((x) => x.index));
+        legObjects.forEach((item) => {
+          const isActive = activeSet.has(item.index);
+          item.tubeMat.color.setHex(isActive ? 0xf59e0b : 0x475569);
+          item.tubeMat.emissive.setHex(isActive ? 0xd97706 : 0x0f172a);
+          item.tubeMat.emissiveIntensity = isActive ? 0.6 : 0.1;
+          item.tubeMat.opacity = isActive ? 1.0 : 0.35;
+          item.tubeMat.transparent = !isActive;
+          item.glowMat.opacity = isActive ? 0.2 : 0.03;
+        });
+
+        // Highlight stops belonging to selected day
+        const activeStops = new Set();
+        getActiveLegSlice().forEach((item) => {
+          activeStops.add(item.leg.from);
+          activeStops.add(item.leg.to);
+        });
+        waypointVisuals.forEach(({ wp, pillEl }) => {
+          if (wp.isPeak) return;
+          if (appState.selectedDay !== "all" && activeStops.has(wp.id)) {
+            pillEl.classList.add("active-stop");
+          } else {
+            pillEl.classList.remove("active-stop");
+          }
+        });
+      }
+
+      // Sample points along active day/journey for position, heading, and elevation profile
+      function sampleActiveSlice(t) {
+        const slice = getActiveLegSlice();
+        const clampedT = THREE.MathUtils.clamp(t, 0, 1);
+
+        let totalSliceLen = 0;
+        slice.forEach((s) => { totalSliceLen += s.length; });
+
+        const targetDist = clampedT * totalSliceLen;
+        let accum = 0;
+        let chosen = slice[slice.length - 1];
+        let localT = 1;
+
+        for (let i = 0; i < slice.length; i++) {
+          const item = slice[i];
+          if (targetDist <= accum + item.length || i === slice.length - 1) {
+            chosen = item;
+            localT = item.length > 0 ? THREE.MathUtils.clamp((targetDist - accum) / item.length, 0, 1) : 0;
+            break;
+          }
+          accum += item.length;
+        }
+
+        const pos = chosen.curve.getPointAt(localT);
+        const tangent = chosen.curve.getTangentAt(localT).normalize();
+
+        // Interpolate altitude between endpoints of chosen leg
+        const fromWp = WAYPOINTS[chosen.leg.from];
+        const toWp = WAYPOINTS[chosen.leg.to];
+        const elevMeters = Math.round(THREE.MathUtils.lerp(fromWp.elev, toWp.elev, localT));
+
+        // Determine nearest named stop
+        const nearestStop = localT < 0.5 ? fromWp.name : toWp.name;
+
+        return { pos, tangent, elevMeters, nearestStop, leg: chosen.leg };
+      }
+
+      // Render SVG Elevation Chart for the current day selection
+      const elevSamplesCount = 60;
+      function buildElevationSamples() {
+        const samples = [];
+        for (let i = 0; i <= elevSamplesCount; i++) {
+          const frac = i / elevSamplesCount;
+          const info = sampleActiveSlice(frac);
+          samples.push({ frac, elev: info.elevMeters, stop: info.nearestStop });
+        }
+        return samples;
+      }
+
+      function renderElevationChart(currentProgress) {
+        const samples = buildElevationSamples();
+        const elevs = samples.map((s) => s.elev);
+        const minE = Math.min(...elevs);
+        const maxE = Math.max(...elevs);
+        const span = Math.max(250, maxE - minE);
+
+        const padTop = 14;
+        const padBottom = 16;
+        const width = 320;
+        const height = 105;
+        const usableH = height - padTop - padBottom;
+
+        const toX = (f) => (f * width).toFixed(1);
+        const toY = (e) => {
+          const norm = (e - minE) / span;
+          return (height - padBottom - norm * usableH).toFixed(1);
+        };
+
+        let lineD = "";
+        samples.forEach((pt, idx) => {
+          const x = toX(pt.frac);
+          const y = toY(pt.elev);
+          lineD += (idx === 0 ? "M " : " L ") + `${x} ${y}`;
+        });
+
+        const areaD = `${lineD} L ${width} ${height - padBottom} L 0 ${height - padBottom} Z`;
+
+        document.getElementById("elev-line-path").setAttribute("d", lineD);
+        document.getElementById("elev-area-path").setAttribute("d", areaD);
+
+        const riderInfo = sampleActiveSlice(currentProgress);
+        const rx = toX(currentProgress);
+        const ry = toY(riderInfo.elevMeters);
+        const riderDot = document.getElementById("elev-rider-dot");
+        riderDot.setAttribute("cx", rx);
+        riderDot.setAttribute("cy", ry);
+
+        document.getElementById("elev-min-label").textContent = `${minE.toLocaleString()} m min`;
+        document.getElementById("elev-max-label").textContent = `${maxE.toLocaleString()} m peak`;
+      }
+
+      function updateRiderAndHUD() {
+        const info = sampleActiveSlice(appState.progress);
+
+        // Move 3D rider marker and align heading along route tangent
+        riderGroup.position.copy(info.pos);
+        const lookTarget = info.pos.clone().add(info.tangent);
+        riderGroup.lookAt(lookTarget.x, riderGroup.position.y, lookTarget.z);
+
+        // Update HUD readouts
+        document.getElementById("hud-current-stop").textContent = info.nearestStop;
+        document.getElementById("hud-altitude").textContent = `${info.elevMeters.toLocaleString()} m`;
+        document.getElementById("hud-progress-pct").textContent = `${Math.round(appState.progress * 100)}%`;
+        document.getElementById("progress-slider").value = Math.round(appState.progress * 1000);
+
+        const statusEl = document.getElementById("scrubber-status");
+        if (appState.isPlaying) {
+          statusEl.textContent = `Riding · ${info.leg.from.toUpperCase()} → ${info.leg.to.toUpperCase()}`;
+        } else if (appState.progress >= 0.999) {
+          statusEl.textContent = "Leg / Circuit Complete";
+        } else if (appState.progress > 0) {
+          statusEl.textContent = `Paused at ${info.nearestStop}`;
+        } else {
+          statusEl.textContent = "Ready to Ride";
+        }
+
+        renderElevationChart(appState.progress);
+
+        if (orbitState.activePreset === "follow") {
+          orbitState.desiredTarget.copy(riderGroup.position).add(new THREE.Vector3(0, 2.5, 0));
+          orbitState.autoCamTransition = true;
+        }
+      }
+
+      function selectDay(dayKey) {
+        appState.selectedDay = dayKey;
+        appState.progress = 0;
+        appState.isPlaying = false;
+        syncPlayPauseUI();
+
+        // Update active tab styling
+        document.querySelectorAll(".day-tab").forEach((tab) => {
+          const isMatch = tab.dataset.day === String(dayKey);
+          tab.className = isMatch
+            ? "day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
+            : "day-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-300 hover:text-white hover:bg-white/5";
+        });
+
+        const meta = DAY_META[dayKey] || DAY_META.all;
+        document.getElementById("hud-day-badge").textContent = meta.badge;
+        document.getElementById("hud-route-title").textContent = meta.title;
+        document.getElementById("hud-distance").textContent = meta.distance;
+        document.getElementById("hud-overnight").querySelector("span").textContent = meta.overnight;
+        document.getElementById("hud-description").textContent = meta.description;
+        document.getElementById("scrubber-start-label").textContent = meta.startLabel;
+        document.getElementById("scrubber-end-label").textContent = meta.endLabel;
+
+        highlightActiveLegs();
+        updateRiderAndHUD();
+      }
+
+      function syncPlayPauseUI() {
+        const playIcon = document.getElementById("play-icon");
+        const pauseIcon = document.getElementById("pause-icon");
+        if (appState.isPlaying) {
+          playIcon.classList.add("hidden");
+          pauseIcon.classList.remove("hidden");
+        } else {
+          playIcon.classList.remove("hidden");
+          pauseIcon.classList.add("hidden");
+        }
+      }
+
+      // Render static itinerary rows inside HUD
+      const itineraryListEl = document.getElementById("itinerary-list");
+      ITINERARY_ROWS.forEach((row) => {
+        const div = document.createElement("button");
+        div.type = "button";
+        div.className = "w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/5 flex items-center justify-between gap-2 transition";
+        div.innerHTML = `
+          <div class="truncate">
+            <span class="font-mono-tech text-amber-400 font-semibold mr-1.5">D${row.day}</span>
+            <span class="text-slate-200">${row.ride}</span>
+          </div>
+          <span class="font-mono-tech text-[10px] text-slate-400 shrink-0">${row.dist}</span>
+        `;
+        div.addEventListener("click", () => {
+          selectDay(String(row.day));
+          // On mobile, close drawer after selecting a day so terrain is visible
+          if (window.innerWidth < 1024) {
+            document.getElementById("info-panel").classList.add("translate-x-[115%]");
+          }
+        });
+        itineraryListEl.appendChild(div);
+      });
+
+      // =========================================================================
+      // 7. UI EVENT LISTENERS & TOAST HELPER
+      // =========================================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById("status-toast");
+        const textEl = document.getElementById("status-toast-text");
+        textEl.textContent = msg;
+        toast.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add("hidden");
+        }, 3200);
+      }
+
+      document.querySelectorAll(".day-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectDay(btn.dataset.day);
+        });
+      });
+
+      document.getElementById("play-pause-btn").addEventListener("click", () => {
+        if (!appState.isPlaying && appState.progress >= 0.999) {
+          appState.progress = 0;
+        }
+        appState.isPlaying = !appState.isPlaying;
+        syncPlayPauseUI();
+      });
+
+      document.getElementById("progress-slider").addEventListener("input", (e) => {
+        appState.isPlaying = false;
+        syncPlayPauseUI();
+        appState.progress = Number(e.target.value) / 1000;
+        updateRiderAndHUD();
+      });
+
+      const speeds = [1, 2, 4];
+      let speedIdx = 0;
+      document.getElementById("speed-btn").addEventListener("click", (e) => {
+        speedIdx = (speedIdx + 1) % speeds.length;
+        appState.speedMultiplier = speeds[speedIdx];
+        e.currentTarget.textContent = `${appState.speedMultiplier}x`;
+      });
+
+      document.querySelectorAll(".cam-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setCameraPreset(btn.dataset.cam);
+        });
+      });
+
+      document.getElementById("toggle-labels-btn").addEventListener("click", (e) => {
+        appState.showLabels = !appState.showLabels;
+        e.currentTarget.textContent = appState.showLabels ? "Labels: ON" : "Labels: OFF";
+        labelsOverlay.style.display = appState.showLabels ? "block" : "none";
+      });
+
+      document.getElementById("reset-view-btn").addEventListener("click", () => {
+        selectDay("all");
+        setCameraPreset("overview");
+        showToast("Reset to full 5-day Himalayan overview");
+      });
+
+      const panelEl = document.getElementById("info-panel");
+      document.getElementById("toggle-panel-btn").addEventListener("click", () => {
+        const isClosed = panelEl.classList.contains("translate-x-[115%]");
+        if (isClosed) {
+          panelEl.classList.remove("translate-x-[115%]");
+        } else {
+          panelEl.classList.add("translate-x-[115%]");
+        }
+      });
+
+      // Responsive Resize Handler
+      function handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+        if (w >= 1024) {
+          panelEl.classList.remove("translate-x-[115%]");
+        }
+      }
+      window.addEventListener("resize", handleResize);
+
+      // Project 3D waypoint coordinates onto 2D viewport for crisp floating labels
+      const tempVec = new THREE.Vector3();
+      function updateProjectedLabels() {
+        if (!appState.showLabels) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        waypointVisuals.forEach(({ worldPos, tagEl }) => {
+          tempVec.copy(worldPos).project(camera);
+          const behindCamera = tempVec.z > 1;
+          const sx = (tempVec.x * 0.5 + 0.5) * w;
+          const sy = (-tempVec.y * 0.5 + 0.5) * h;
+
+          if (behindCamera || sx < -80 || sx > w + 80 || sy < 40 || sy > h - 60) {
+            tagEl.style.opacity = "0";
+            tagEl.style.pointerEvents = "none";
+          } else {
+            tagEl.style.opacity = "1";
+            tagEl.style.pointerEvents = "auto";
+            tagEl.style.left = `${sx.toFixed(1)}px`;
+            tagEl.style.top = `${sy.toFixed(1)}px`;
+          }
+        });
+      }
+
+      // =========================================================================
+      // 8. MAIN ANIMATION LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+      let pulseClock = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        pulseClock += dt;
+
+        // Advance rider progression when playing
+        if (appState.isPlaying) {
+          // Full circuit takes ~22s at 1x; single day takes ~10s at 1x
+          const baseDuration = appState.selectedDay === "all" ? 22 : 10;
+          appState.progress += (dt * appState.speedMultiplier) / baseDuration;
+
+          if (appState.progress >= 1) {
+            appState.progress = 1;
+            appState.isPlaying = false;
+            syncPlayPauseUI();
+          }
+          updateRiderAndHUD();
+        }
+
+        // Subtle pulse on rider beacon ring
+        const pulseScale = 1.0 + Math.sin(pulseClock * 5.0) * 0.22;
+        ringMesh.scale.set(pulseScale, pulseScale, 1);
+
+        // Smooth camera preset interpolation
+        if (orbitState.autoCamTransition) {
+          orbitState.target.lerp(orbitState.desiredTarget, 1 - Math.exp(-5.5 * dt));
+          orbitState.spherical.radius = THREE.MathUtils.lerp(
+            orbitState.spherical.radius,
+            orbitState.desiredSpherical.radius,
+            1 - Math.exp(-5.5 * dt)
+          );
+          orbitState.spherical.phi = THREE.MathUtils.lerp(
+            orbitState.spherical.phi,
+            orbitState.desiredSpherical.phi,
+            1 - Math.exp(-5.5 * dt)
+          );
+          orbitState.spherical.theta = THREE.MathUtils.lerp(
+            orbitState.spherical.theta,
+            orbitState.desiredSpherical.theta,
+            1 - Math.exp(-4.5 * dt)
+          );
+          applySphericalToCamera();
+
+          if (
+            orbitState.target.distanceTo(orbitState.desiredTarget) < 0.08 &&
+            Math.abs(orbitState.spherical.radius - orbitState.desiredSpherical.radius) < 0.15
+          ) {
+            orbitState.autoCamTransition = false;
+          }
+        }
+
+        renderer.render(scene, camera);
+        updateProjectedLabels();
+      }
+
+      // Initialize default view & start loop
+      applySphericalToCamera();
+      selectDay("all");
+      handleResize();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
